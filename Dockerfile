@@ -9,5 +9,5 @@ FROM public.ecr.aws/docker/library/python:3.13-slim-bookworm
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
-COPY demo.py app.py ./
+COPY agent.py app.py ./
 CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]

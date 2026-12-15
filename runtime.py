@@ -13,15 +13,21 @@ import boto3
 from botocore.config import Config
 
 parser = argparse.ArgumentParser(description="NeptuneMemoryをAgentCore Runtimeで試す")
-parser.add_argument("mode", choices=["deploy", "write", "read", "procedure", "cleanup"])
-mode = parser.parse_args().mode
+commands = parser.add_subparsers(dest="mode", required=True)
+commands.add_parser("deploy")
+ask = commands.add_parser("ask")
+ask.add_argument("--record", action="store_true", help="登録用のツールも有効にする")
+ask.add_argument("prompt")
+commands.add_parser("cleanup")
+args = parser.parse_args()
+mode = args.mode
 
 region = "us-east-1"
 session = boto3.Session(region_name=region)
 account = session.client("sts").get_caller_identity()["Account"]
 control = session.client("bedrock-agentcore-control")
 runtime = session.client(
-    "bedrock-agentcore", config=Config(read_timeout=180, retries={"total_max_attempts": 1})
+    "bedrock-agentcore", config=Config(read_timeout=240, retries={"total_max_attempts": 1})
 )
 iam, ecr = session.client("iam"), session.client("ecr")
 logs = session.client("logs")
@@ -48,6 +54,9 @@ def deploy():
     graph = session.client("neptune-graph").get_graph(graphIdentifier=gid)
     if not graph["name"].startswith("nm-demo-"):
         raise ValueError(gid)
+    profile = session.client("bedrock").get_inference_profile(
+        inferenceProfileIdentifier="us.anthropic.claude-haiku-5-5"
+    )
     repo = ecr.create_repository(repositoryName=name)["repository"]
     save(name=name, account=account, repo=True)
     uri = repo["repositoryUri"] + ":demo"
@@ -84,6 +93,10 @@ def deploy():
         Version="2012-10-17",
         Statement=[
             allow("ecr:GetAuthorizationToken", "*"),
+            allow(
+                "bedrock:InvokeModel",
+                [profile["inferenceProfileArn"]] + [m["modelArn"] for m in profile["models"]],
+            ),
             allow("ecr:BatchGetImage ecr:GetDownloadUrlForLayer", repo["repositoryArn"]),
             allow(
                 "logs:CreateLogGroup logs:DescribeLogStreams logs:CreateLogStream logs:PutLogEvents",
@@ -128,7 +141,7 @@ def deploy():
     raise TimeoutError(name)
 
 
-def invoke(mode):
+def invoke(prompt, record):
     sid = str(uuid.uuid4())
     print("runtimeSessionId", sid, flush=True)
     try:
@@ -137,7 +150,7 @@ def invoke(mode):
             runtimeSessionId=sid,
             contentType="application/json",
             accept="application/json",
-            payload=json.dumps({"mode": mode}).encode(),
+            payload=json.dumps({"prompt": prompt, "record": record}).encode(),
         )
         lines = json.load(result["response"])["lines"]
         print(*lines, sep="\n", flush=True)
@@ -185,10 +198,10 @@ def cleanup():
 
 if mode == "deploy":
     deploy()
-elif mode in ("write", "read", "procedure"):
+elif mode == "ask":
     if "arn" not in data:
         raise RuntimeError("先に runtime.py deploy を実行してください。")
-    invoke(mode)
+    invoke(args.prompt, args.record)
 elif mode == "cleanup" and data:
     cleanup()
 else:

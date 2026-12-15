@@ -1,8 +1,11 @@
+"""AgentCore Runtimeで手元と同じrun_agentを実行する。"""
+
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from demo import main
+from agent import run_agent
 
 
 async def ping(request):
@@ -10,10 +13,13 @@ async def ping(request):
 
 
 async def invoke(request):
-    mode = (await request.json()).get("mode")
-    if mode not in ("write", "read", "procedure"):
-        return JSONResponse({"error": "invalid mode"}, status_code=400)
-    return JSONResponse({"lines": await main(mode)})
+    body = await request.json()
+    prompt = body.get("prompt")
+    record = body.get("record", False)
+    if not isinstance(prompt, str) or not prompt.strip() or not isinstance(record, bool):
+        return JSONResponse({"error": "invalid prompt or record"}, status_code=400)
+    lines = await run_in_threadpool(run_agent, prompt, record)
+    return JSONResponse({"lines": lines})
 
 
 app = Starlette(
