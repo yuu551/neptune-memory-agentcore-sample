@@ -1,0 +1,14 @@
+[project]
+name = "neptune-memory-agentcore-sample"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "boto3==1.44.23",
+    "mcp==1.30.0",
+    "neptune-memory==2.45.2",
+    "starlette==1.7.0",
+    "uvicorn==0.54.0",
+]
+
+[tool.uv.sources]
+neptune-memory = { git = "https://github.com/aws/neptune-memory.git", rev = "f559f08509266b33216d00b9970b1b212cd6e0d9" }
